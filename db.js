@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 require('dotenv').config(); // Ghi chú: Đọc file .env
+console.log("MONGO_URI =", process.env.MONGO_URI);
 
 /**
  * Hàm connectDB: Kết nối ứng dụng với MongoDB Atlas (dùng MONGO_URI từ .env).
