@@ -1,27 +1,47 @@
-
 const express = require('express');
 const router = express.Router(); 
-const User = require('../models/User'); // Import Model User (Đảm bảo đường dẫn này là chính xác)
+const User = require('../models/User');
+const mongoose = require('mongoose');
 
-// // 1. ENDPOINT: TẠO NGƯỜI DÙNG (CREATE)
-// // Phương thức: POST | Đường dẫn cuối cùng: /
+// Middleware bảo vệ & phân quyền
+const { protect, authorize } = require('../middleware/authMiddleware');
 
 
-// // 2. ENDPOINT: LẤY DANH SÁCH NGƯỜI DÙNG (READ ALL)
-// // Phương thức: GET | Đường dẫn cuối cùng: /
-router.get('/', async (req, res) => {
+/* =========================================================
+   1. LẤY THÔNG TIN USER ĐANG ĐĂNG NHẬP
+   GET /users/me
+========================================================= */
+router.get('/me', protect, async (req, res) => {
     try {
-        // Ghi chú: Dùng Mongoose Model. User.find({}) tìm tất cả tài liệu
+        const user = await User.findById(req.user._id);
+
+        res.status(200).json({
+            message: "Lấy thông tin cá nhân thành công",
+            data: user
+        });
+    } catch (err) {
+        res.status(500).json({
+            message: "Lỗi Server",
+            error: err.message
+        });
+    }
+});
+
+
+/* =========================================================
+   2. LẤY DANH SÁCH USER – CHỈ ADMIN
+   GET /users
+========================================================= */
+router.get('/', protect, authorize('admin'), async (req, res) => {
+    try {
         const users = await User.find();
 
-        // Trả về 200 OK và toàn bộ danh sách users
         res.status(200).json({
             message: "Lấy danh sách Users thành công",
             count: users.length,
             data: users
         });
     } catch (err) {
-        // Lỗi Server/CSDL
         res.status(500).json({
             message: "Lỗi Server",
             error: err.message
@@ -29,26 +49,31 @@ router.get('/', async (req, res) => {
     }
 });
 
-// // 3. ENDPOINT: LẤY CHI TIẾT NGƯỜI DÙNG (READ ONE)
-// // Phương thức: GET | Đường dẫn cuối cùng: /:id
-router.get('/:id', async (req, res) => {
+
+/* =========================================================
+   3. LẤY CHI TIẾT USER THEO ID
+   GET /users/:id
+========================================================= */
+router.get('/:id', protect, async (req, res) => {
     try {
-        // Ghi chú: Lấy ID từ URL (req.params.id)
         const userId = req.params.id;
+
+        // Kiểm tra ObjectId hợp lệ
+        if (!mongoose.Types.ObjectId.isValid(userId)) {
+            return res.status(400).json({ message: "ID không hợp lệ" });
+        }
+
         const user = await User.findById(userId);
 
         if (!user) {
-            // Nếu không tìm thấy user, trả về 404
             return res.status(404).json({ message: `Không tìm thấy User với ID: ${userId}` });
         }
 
-        // Trả về 200 OK và dữ liệu user tìm thấy
         res.status(200).json({
             message: "Tìm thấy User",
             data: user
         });
     } catch (err) {
-        // Lỗi Server/CSDL (ví dụ: ID không đúng định dạng Mongoose ObjectId)
         res.status(500).json({
             message: "Lỗi Server",
             error: err.message
@@ -56,15 +81,29 @@ router.get('/:id', async (req, res) => {
     }
 });
 
-// // 4. ENDPOINT: CẬP NHẬT NGƯỜI DÙNG (UPDATE)
-// // Phương thức: PUT/PATCH | Đường dẫn cuối cùng: /:id
-router.put('/:id', async (req, res) => {
+
+/* =========================================================
+   4. CẬP NHẬT USER – CHÍNH CHỦ HOẶC ADMIN
+   PUT /users/:id
+========================================================= */
+router.put('/:id', protect, async (req, res) => {
     try {
         const userId = req.params.id;
-        const updateData = req.body;
 
-        // { new: true } để trả về tài liệu sau khi đã cập nhật
-        const updatedUser = await User.findByIdAndUpdate(userId, updateData, { new: true, runValidators: true }); // Thêm runValidators: true để chạy validation
+        if (!mongoose.Types.ObjectId.isValid(userId)) {
+            return res.status(400).json({ message: "ID không hợp lệ" });
+        }
+
+        // Chỉ admin hoặc chính chủ mới được sửa
+        if (req.user.role !== "admin" && req.user._id.toString() !== userId) {
+            return res.status(403).json({ message: "Bạn không có quyền cập nhật user này" });
+        }
+
+        const updatedUser = await User.findByIdAndUpdate(
+            userId,
+            req.body,
+            { new: true, runValidators: true }
+        );
 
         if (!updatedUser) {
             return res.status(404).json({ message: `Không tìm thấy User với ID: ${userId}` });
@@ -75,7 +114,6 @@ router.put('/:id', async (req, res) => {
             data: updatedUser
         });
     } catch (err) {
-        // Lỗi 400 thường là lỗi validation (dữ liệu cập nhật không hợp lệ)
         res.status(400).json({
             message: "Cập nhật thất bại",
             error: err.message
@@ -83,22 +121,27 @@ router.put('/:id', async (req, res) => {
     }
 });
 
-// // 5. ENDPOINT: XÓA NGƯỜI DÙNG (DELETE)
-// // Phương thức: DELETE | Đường dẫn cuối cùng: /:id
-router.delete('/:id', async (req, res) => {
+
+/* =========================================================
+   5. XÓA USER – CHỈ ADMIN
+   DELETE /users/:id
+========================================================= */
+router.delete('/:id', protect, authorize('admin'), async (req, res) => {
     try {
         const userId = req.params.id;
+
+        if (!mongoose.Types.ObjectId.isValid(userId)) {
+            return res.status(400).json({ message: "ID không hợp lệ" });
+        }
+
         const deletedUser = await User.findByIdAndDelete(userId);
 
         if (!deletedUser) {
             return res.status(404).json({ message: `Không tìm thấy User với ID: ${userId}` });
         }
 
-        // Chuẩn RESTful trả về 204 No Content khi xóa thành công
         res.status(204).send();
-
     } catch (err) {
-        // Lỗi Server/CSDL
         res.status(500).json({
             message: "Lỗi Server",
             error: err.message
@@ -106,5 +149,4 @@ router.delete('/:id', async (req, res) => {
     }
 });
 
-// BẮT BUỘC: Export đối tượng router để index.js có thể sử dụng
 module.exports = router;
