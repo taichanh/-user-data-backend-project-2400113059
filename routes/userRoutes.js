@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router(); 
 const User = require('../models/User'); // Import Model User (Đảm bảo đường dẫn này là chính xác)
+const {upload, uploadToCloudinary} = require('../utils/cloudinary');
 
 // // 1. ENDPOINT: TẠO NGƯỜI DÙNG (CREATE)
 // // Phương thức: POST | Đường dẫn cuối cùng: /
@@ -143,6 +144,26 @@ router.delete('/:id', protect, authorize('admin'), async (req, res) => {
         res.status(200).json({ message: "Đã xóa User thành công" });
     }catch (err){
         res.status(500).json ({ error: err.message });
+    }
+});
+router.post('/upload-avatar', protect, upload.single('avatar'), async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400);
+            throw new Error('Vui lòng tải lên một tệp hình ảnh.');
+        }
+        // 1. Upload len Cloudinary
+        const result = await uploadToCloudinary(req.file.buffer);
+        // 2. Cập nhật URL ảnh đại diện vào hồ sơ người dùng
+        const user = await User.findById(req.user._id);
+        user.profile.avatarUrl = result.secure_url;
+        await user.save({validateBeforeSave: false});
+        res.status(200).json({
+            message: 'Tải lên ảnh đại diện thành công',
+            avatarUrl: result.secure_url
+        });
+    } catch (err) {
+        next(error);
     }
 });
 // BẮT BUỘC: Export đối tượng router để index.js có thể sử dụng

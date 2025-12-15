@@ -4,6 +4,10 @@ const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 const connectDB = require('./db'); // Import hàm kết nối CSDL từ file db.js
 const productRoutes = require('./routes/productRoutes')
+const oderRoutes = require('./routes/orderRoutes');
+
+// Kết nối route đơn hàng
+const orderRoutes = require('./routes/orderRoutes');
 // 2. Cấu hình .env
 dotenv.config();
 
@@ -25,6 +29,7 @@ app.use(express.json());
 app.use('/api/v1/auth', authRoutes); 
 app.use('/api/v1/users', userRoutes); 
 app.use('/api/v1/products', productRoutes);
+app.use('/api/v1/orders', orderRoutes);
 
 // --- ROUTE KIỂM TRA TRẠNG THÁI SERVER VÀ DB ---
 app.get('/api/v1/status', (req, res) => {
@@ -79,5 +84,8 @@ const start = async () => {
 
     
 };
+const errorMiddleware = require('./middleware/errorMiddleware'); // Import middleware xử lý lỗi
+app.use(errorMiddleware); // Sử dụng middleware xử lý lỗi
+
 
 start(); // Bắt đầu quá trình khởi động

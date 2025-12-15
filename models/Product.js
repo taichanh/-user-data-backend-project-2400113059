@@ -1,5 +1,5 @@
-
 const mongoose = require('mongoose');
+
 
 const productSchema = new mongoose.Schema({
     name: {
@@ -10,8 +10,7 @@ const productSchema = new mongoose.Schema({
     },
     author: {
         type: String,
-        required: [true, 'Author name is required'],
-        trim: true
+        default: 'Unknown'
     },
     price: {
         type: Number,
@@ -24,11 +23,10 @@ const productSchema = new mongoose.Schema({
         min: [0, 'Stock quantity cannot be negative'],
         default: 0
     },
-        // Tham chiếu N-N: Sách có thể thuộc nhiều Thể loại
     categories: [{
-        type: mongoose.Schema. Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: 'Category'
     }]
-},{timestamps: true});
+}, { timestamps: true });
 
 module.exports = mongoose.model('Product', productSchema);
