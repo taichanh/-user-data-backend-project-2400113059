@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto'); // ✅ THÊM
 
 const userSchema = new mongoose.Schema(
   {
@@ -25,9 +26,9 @@ const userSchema = new mongoose.Schema(
 
     password: {
       type: String,
-      required: [true, 'Password is required'], // ❗ sửa require → required
+      required: [true, 'Password is required'],
       minlength: [6, 'Password must be at least 6 characters long'],
-      select: false, // Không trả password khi query
+      select: false,
     },
 
     profile: {
@@ -41,8 +42,6 @@ const userSchema = new mongoose.Schema(
         default: '',
         trim: true,
       },
-
-      // ✅ Avatar URL (Cloudinary)
       avatarUrl: {
         type: String,
         default: '',
@@ -56,13 +55,11 @@ const userSchema = new mongoose.Schema(
       default: 'user',
     },
 
-    // Tham chiếu 1-1: Cart
     cart: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Cart',
     },
 
-    // Tham chiếu N-n: Orders
     orders: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -70,10 +67,21 @@ const userSchema = new mongoose.Schema(
       },
     ],
 
-    // Tham chiếu 1-1: Wishlist
     wishlist: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Wishlist',
+    },
+
+    // ===============================
+    // 🔐 FORGOT PASSWORD
+    // ===============================
+    resetPasswordToken: {
+      type: String,
+      select: false, // ❗ không trả token khi query
+    },
+
+    resetPasswordExpire: {
+      type: Date,
     },
   },
   { timestamps: true }
@@ -83,7 +91,6 @@ const userSchema = new mongoose.Schema(
 /// MIDDLEWARE: HASH PASSWORD
 /// ===============================
 userSchema.pre('save', async function (next) {
-  // Chỉ hash khi password thay đổi
   if (!this.isModified('password')) {
     return next();
   }
@@ -96,5 +103,25 @@ userSchema.pre('save', async function (next) {
     next(error);
   }
 });
+
+/// ===============================
+/// METHOD: CREATE RESET TOKEN
+/// ===============================
+userSchema.methods.getResetPasswordToken = function () {
+  // 1️⃣ Tạo token ngẫu nhiên
+  const resetToken = crypto.randomBytes(20).toString('hex');
+
+  // 2️⃣ Hash token để lưu DB
+  this.resetPasswordToken = crypto
+    .createHash('sha256')
+    .update(resetToken)
+    .digest('hex');
+
+  // 3️⃣ Hết hạn sau 10 phút
+  this.resetPasswordExpire = Date.now() + 10 * 60 * 1000;
+
+  // 4️⃣ Trả token gốc để gửi email
+  return resetToken;
+};
 
 module.exports = mongoose.model('User', userSchema);

@@ -1,11 +1,11 @@
-/* FILE: MIDDLEWARE: errorMiddleware.js */
+/* FILE: middleware/errorMiddleware.js */
 const errorMiddleware = (err, req, res, next) => {
-    const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
-    res.status(statusCode);
-    res.json({
+    const statusCode = err.statusCode || res.statusCode || 500;
+
+    res.status(statusCode).json({
         success: false,
-        message: err.message,
-        stack: process.env.NODE_ENV === 'production' ? null : err.stack,
+        message: err.message || 'Lỗi Server',
+        stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
     });
 };
 

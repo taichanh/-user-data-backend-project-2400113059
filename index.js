@@ -1,44 +1,50 @@
-// 1. Import thư viện cần thiết
+// ================== IMPORT THƯ VIỆN ==================
 const express = require('express');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
-const connectDB = require('./db'); // Import hàm kết nối CSDL từ file db.js
-const productRoutes = require('./routes/productRoutes')
-const oderRoutes = require('./routes/orderRoutes');
 
-// Kết nối route đơn hàng
+// ================== IMPORT FILE NỘI BỘ ==================
+const connectDB = require('./db');
+
+// Routes
+const authRoutes = require('./routes/authRoutes');
+const userRoutes = require('./routes/userRoutes');
+const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
-// 2. Cấu hình .env
+
+// Middleware xử lý lỗi
+const errorMiddleware = require('./middleware/errorMiddleware');
+
+// ================== CẤU HÌNH ENV ==================
 dotenv.config();
 
-// Khai báo Port và URI từ .env
 const PORT = process.env.PORT || 3000;
 const MONGO_URI = process.env.MONGO_URI;
 
-// 3. Khởi tạo ứng dụng express
+// ================== KHỞI TẠO APP ==================
 const app = express();
 
-// 1. IMPORT Router (Giả định file này tồn tại)
-const userRoutes = require('./routes/userRoutes');
-const authRoutes = require('./routes/authRoutes');
+// ================== MIDDLEWARE ==================
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
-// 2. MIDDLEWARE: BẮT BUỘC phải có để đọc Body JSON từ Request (POST, PUT, PATCH).
-app.use(express.json()); 
-
-// 3. ĐỊNH TUYẾN GỐC: Tất cả các route trong userRoutes sẽ bắt đầu bằng /api/v1/users
-app.use('/api/v1/auth', authRoutes); 
-app.use('/api/v1/users', userRoutes); 
+// ================== ROUTES ==================
+app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/orders', orderRoutes);
 
-// --- ROUTE KIỂM TRA TRẠNG THÁI SERVER VÀ DB ---
+// ================== ROUTE KIỂM TRA TRẠNG THÁI ==================
 app.get('/api/v1/status', (req, res) => {
-    // 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
-    const dbStatus = mongoose.connection.readyState === 1 ? "Connected" : 
-                     mongoose.connection.readyState === 0 ? "Disconnected" :
-                     "Connecting/Disconnecting";
+    const dbState = mongoose.connection.readyState;
 
-    res.status(200).json({ 
+    const dbStatus =
+        dbState === 0 ? 'Disconnected' :
+        dbState === 1 ? 'Connected' :
+        dbState === 2 ? 'Connecting' :
+        'Disconnecting';
+
+    res.status(200).json({
         service: 'User Data API',
         version: '1.0.0',
         status: 'Server is running',
@@ -47,45 +53,35 @@ app.get('/api/v1/status', (req, res) => {
     });
 });
 
-// API chào mừng (Định tuyến gốc)
-// Route này sẽ bị route /api/v1/status ở trên che, nên tôi đã sửa lại đường dẫn
+// Route gốc
 app.get('/', (req, res) => {
-    res.send('Chào mừng bạn đến với API dữ liệu người dùng!');
+    res.send('🚀 Chào mừng bạn đến với User Data API!');
 });
 
+// ================== MIDDLEWARE XỬ LÝ LỖI ==================
+app.use(errorMiddleware);
 
-// --- KHỞI ĐỘNG ỨNG DỤNG BẤT ĐỒNG BỘ (FIX CHÍNH) ---
-const start = async () => {
-    // B1: Đảm bảo MONGO_URI có giá trị
+// ================== KHỞI ĐỘNG SERVER ==================
+const startServer = async () => {
     if (!MONGO_URI) {
-        console.error('❌ Lỗi: MONGO_URI không được định nghĩa trong file .env');
-        console.error('Vui lòng kiểm tra lại file .env và chuỗi kết nối MongoDB Atlas.');
+        console.error('❌ MONGO_URI chưa được cấu hình trong file .env');
         process.exit(1);
     }
-    
-    try {
-        // B2: Thực hiện kết nối Database (Chờ kết nối xong)
-        console.log("Đang chờ kết nối MongoDB...");
-        await connectDB(MONGO_URI);
-        console.log("✅ MongoDB Connected Successfully!");
 
-        // B3: Lắng nghe các yêu cầu tại cổng (Chỉ chạy khi DB đã sẵn sàng)
+    try {
+        console.log('⏳ Đang kết nối MongoDB...');
+        await connectDB(MONGO_URI);
+        console.log('✅ MongoDB Connected');
+
         app.listen(PORT, () => {
-            console.log(`🚀 Server đang chạy tại http://localhost:${PORT}`);
+            console.log(`🚀 Server chạy tại http://localhost:${PORT}`);
         });
 
     } catch (error) {
-        // B4: Xử lý lỗi nếu kết nối DB thất bại
-        console.error('❌ KHỞI ĐỘNG THẤT BẠI. Lỗi kết nối CSDL:');
+        console.error('❌ Không thể khởi động server');
         console.error(error.message);
-        // Thoát ứng dụng nếu DB không kết nối được
-        process.exit(1); 
+        process.exit(1);
     }
-
-    
 };
-const errorMiddleware = require('./middleware/errorMiddleware'); // Import middleware xử lý lỗi
-app.use(errorMiddleware); // Sử dụng middleware xử lý lỗi
 
-
-start(); // Bắt đầu quá trình khởi động
+startServer();
